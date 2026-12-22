@@ -205,6 +205,36 @@ def create_eif_bucket(s3, deployment_id, region):
         },
     )
 
+    s3.put_bucket_encryption(
+        Bucket=bucket_name,
+        ServerSideEncryptionConfiguration={
+            "Rules": [
+                {
+                    "ApplyServerSideEncryptionByDefault": {"SSEAlgorithm": "AES256"},
+                    "BucketKeyEnabled": True,
+                }
+            ]
+        },
+    )
+
+    tls_only_policy = {
+        "Version": "2012-10-17",
+        "Statement": [
+            {
+                "Sid": "DenyInsecureTransport",
+                "Effect": "Deny",
+                "Principal": "*",
+                "Action": "s3:*",
+                "Resource": [
+                    f"arn:aws:s3:::{bucket_name}",
+                    f"arn:aws:s3:::{bucket_name}/*",
+                ],
+                "Condition": {"Bool": {"aws:SecureTransport": "false"}},
+            }
+        ],
+    }
+    s3.put_bucket_policy(Bucket=bucket_name, Policy=json.dumps(tls_only_policy))
+
     return bucket_name
 
 
@@ -381,6 +411,11 @@ def create_launch_template(ec2, deployment_id, region, instance_profile_name):
             "ImageId": ami["ImageId"],
             "InstanceType": "t3.micro",
             "IamInstanceProfile": {"Name": instance_profile_name},
+            "MetadataOptions": {
+                "HttpEndpoint": "enabled",
+                "HttpTokens": "required",
+                "HttpPutResponseHopLimit": 1,
+            },
             "TagSpecifications": [
                 {
                     "ResourceType": "instance",

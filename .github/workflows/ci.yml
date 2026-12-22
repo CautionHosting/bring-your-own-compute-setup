@@ -1,0 +1,50 @@
+name: CI & Security Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Run moto AWS unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+
+      - name: Install test dependencies
+        run: python -m pip install --upgrade pip && pip install boto3 moto pytest
+
+      - name: Run pytest suite
+        run: pytest -v
+
+  security:
+    name: Trivy & TruffleHog Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Trivy config & vulnerability scan
+        uses: aquasecurity/trivy-action@6c175e9c40846f76a97ef347a77b47151043f099 # 0.30.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          severity: CRITICAL,HIGH
+          exit-code: '1'
+
+      - name: Run TruffleHog verified secret scan
+        uses: trufflesecurity/trufflehog@336b95c4e43765249c54728c6434b5c15f09c51c # v3.88.14
+        with:
+          extra_args: --only-verified
